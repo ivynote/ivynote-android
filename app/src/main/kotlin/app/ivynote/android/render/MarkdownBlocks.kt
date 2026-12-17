@@ -269,16 +269,7 @@ private fun ListMarkerGutter(
                 contentAlignment = Alignment.Center,
             ) {
                 Canvas(Modifier.size(6.dp)) {
-                    val r = 2.6.dp.toPx()
-                    when (marker.depth % 3) {
-                        0 -> drawCircle(color = markerColor, radius = r)
-                        1 -> drawCircle(color = markerColor, radius = r, style = Stroke(width = 1.2.dp.toPx()))
-                        else -> drawRect(
-                            color = markerColor,
-                            topLeft = Offset(center.x - r * 0.85f, center.y - r * 0.85f),
-                            size = Size(r * 1.7f, r * 1.7f),
-                        )
-                    }
+                    drawCircle(color = markerColor, radius = 2.6.dp.toPx())
                 }
             }
         }
