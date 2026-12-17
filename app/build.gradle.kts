@@ -81,6 +81,10 @@ kotlin {
     compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) }
 }
 
+tasks.matching { it.name == "preBuild" }.configureEach {
+    dependsOn(":core:syncRenderSpec")
+}
+
 dependencies {
     implementation(project(":core"))
     implementation(libs.androidx.core.ktx)

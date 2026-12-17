@@ -1,4 +1,5 @@
 .gradle/
+.cache/
 build/
 local.properties
 *.iml
