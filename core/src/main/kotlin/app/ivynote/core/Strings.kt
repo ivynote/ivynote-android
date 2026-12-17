@@ -420,6 +420,28 @@ interface Strings {
     fun agendaDay(date: java.time.LocalDate, today: java.time.LocalDate): String
     /** A month branch: 本月稍后, 12月, 2027年1月. */
     fun agendaMonth(month: java.time.YearMonth, today: java.time.LocalDate): String
+
+    // Native Markdown rendering, reading mode, rich copy & core version
+    val coreVersion: String
+    val rendered: String
+    val source: String
+    val copyRich: String
+    val readingMode: String
+    val editMode: String
+    val enterReadingMode: String
+    val exitReadingMode: String
+    val lockedNoteNotice: String
+    val queryNoteNotice: String
+    val imageLoadFailed: String
+    val imageTapToRetry: String
+    val attachmentFallbackName: String
+    val taskCheckboxLabel: String
+    val taskCompletedLabel: String
+    val taskIncompleteLabel: String
+    /** Human-readable due date label: 今天 09:00, 明天, 周五, 11月20日, 2027年1月3日. */
+    fun describeDue(due: Tasks.Due, today: java.time.LocalDate = java.time.LocalDate.now()): String
+    /** Human-readable repeat rule label: 每天, 每 2 周, 每个工作日. */
+    fun describeRepeat(rule: Tasks.Repeat): String
 }
 
 object ZhStrings : Strings {
@@ -838,6 +860,57 @@ object ZhStrings : Strings {
         days == 0L -> "今天"
         days > 0 -> "$days 天后"
         else -> "逾期 ${-days} 天"
+    }
+
+    override val coreVersion = "内核"
+    override val rendered = "渲染"
+    override val source = "源码"
+    override val copyRich = "复制富文本"
+    override val readingMode = "阅读模式"
+    override val editMode = "编辑模式"
+    override val enterReadingMode = "阅读模式"
+    override val exitReadingMode = "返回编辑"
+    override val lockedNoteNotice = "这篇笔记已用密码保护。"
+    override val queryNoteNotice = "笔记查询：在常青笔记中查看结果。"
+    override val imageLoadFailed = "图片加载失败"
+    override val imageTapToRetry = "点击重试"
+    override val attachmentFallbackName = "文件"
+    override val taskCheckboxLabel = "任务复选框"
+    override val taskCompletedLabel = "已完成"
+    override val taskIncompleteLabel = "未完成"
+    override fun describeDue(due: Tasks.Due, today: java.time.LocalDate): String {
+        val diff = java.time.temporal.ChronoUnit.DAYS.between(today, due.date)
+        val day = when {
+            diff == 0L -> "今天"
+            diff == 1L -> "明天"
+            diff == 2L -> "后天"
+            diff == -1L -> "昨天"
+            diff in 2L..6L -> arrayOf("周一", "周二", "周三", "周四", "周五", "周六", "周日")[due.date.dayOfWeek.value - 1]
+            due.date.year == today.year -> "${due.date.monthValue}月${due.date.dayOfMonth}日"
+            else -> "${due.date.year}年${due.date.monthValue}月${due.date.dayOfMonth}日"
+        }
+        val t = due.time ?: return day
+        return "$day %02d:%02d".format(Locale.ROOT, t.hour, t.minute)
+    }
+    override fun describeRepeat(rule: Tasks.Repeat): String {
+        if (rule.unit == "weekday") return "每个工作日"
+        if (rule.every == 1) {
+            return when (rule.unit) {
+                "day" -> "每天"
+                "week" -> "每周"
+                "month" -> "每月"
+                "year" -> "每年"
+                else -> rule.text
+            }
+        }
+        val unit = when (rule.unit) {
+            "day" -> "天"
+            "week" -> "周"
+            "month" -> "个月"
+            "year" -> "年"
+            else -> rule.unit
+        }
+        return "每 ${rule.every} $unit"
     }
 }
 
@@ -1261,5 +1334,44 @@ object EnStrings : Strings {
         days == 0L -> "today"
         days > 0 -> if (days == 1L) "in 1 day" else "in $days days"
         else -> if (days == -1L) "1 day overdue" else "${-days} days overdue"
+    }
+
+    override val coreVersion = "Core"
+    override val rendered = "Rendered"
+    override val source = "Source"
+    override val copyRich = "Copy as rich text"
+    override val readingMode = "Reading mode"
+    override val editMode = "Edit mode"
+    override val enterReadingMode = "Reading mode"
+    override val exitReadingMode = "Back to editing"
+    override val lockedNoteNotice = "This note is password protected."
+    override val queryNoteNotice = "Note query: open it in ivyNote to see its results."
+    override val imageLoadFailed = "Failed to load image"
+    override val imageTapToRetry = "Tap to retry"
+    override val attachmentFallbackName = "file"
+    override val taskCheckboxLabel = "Task checkbox"
+    override val taskCompletedLabel = "Completed"
+    override val taskIncompleteLabel = "Incomplete"
+    override fun describeDue(due: Tasks.Due, today: java.time.LocalDate): String {
+        val diff = java.time.temporal.ChronoUnit.DAYS.between(today, due.date)
+        val day = when {
+            diff == 0L -> "Today"
+            diff == 1L -> "Tomorrow"
+            diff == -1L -> "Yesterday"
+            diff in 2L..6L -> arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")[due.date.dayOfWeek.value - 1]
+            due.date.year == today.year -> "${months[due.date.monthValue - 1]} ${due.date.dayOfMonth}"
+            else -> "${months[due.date.monthValue - 1]} ${due.date.dayOfMonth}, ${due.date.year}"
+        }
+        val t = due.time ?: return day
+        return "$day %02d:%02d".format(Locale.ROOT, t.hour, t.minute)
+    }
+    override fun describeRepeat(rule: Tasks.Repeat): String {
+        if (rule.unit == "weekday") return "Every weekday"
+        val trimmed = rule.text.trim()
+        return if (trimmed.lowercase(Locale.ROOT).startsWith("every")) {
+            "Every" + trimmed.substring(5)
+        } else {
+            trimmed
+        }
     }
 }
