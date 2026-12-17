@@ -123,6 +123,11 @@ fun copyText(context: Context, text: String, label: String = "ivynote") {
     if (android.os.Build.VERSION.SDK_INT < 33) toast(context, L10n.s.copied)
 }
 
+fun copyHtml(context: Context, text: String, html: String, label: String = "ivynote") {
+    context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newHtmlText(label, text, html))
+    if (android.os.Build.VERSION.SDK_INT < 33) toast(context, L10n.s.copied)
+}
+
 fun errorText(e: Throwable): String = when (e) {
     is ApiError.Unreachable -> L10n.s.needsNetwork
     is ApiError.Server -> if (e.code == 413) L10n.s.fileTooLarge else e.message

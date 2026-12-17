@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.FormatListBulleted
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AddLink
 import androidx.compose.material.icons.outlined.AttachFile
@@ -43,6 +44,7 @@ import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.CheckBox
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FormatBold
 import androidx.compose.material.icons.outlined.FormatItalic
 import androidx.compose.material.icons.outlined.FormatListNumbered
@@ -81,11 +83,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import app.ivynote.android.render.NoteMarkdownReader
 import app.ivynote.core.L10n
 import app.ivynote.core.Links
+import app.ivynote.core.NoteLock
 import app.ivynote.core.Outline
 import app.ivynote.core.SyncEngine
+import app.ivynote.core.Tasks
 import app.ivynote.core.displayTitle
+import app.ivynote.core.render.MarkdownParser
+import app.ivynote.core.render.RenderAST
+import app.ivynote.core.render.RenderBlock
+import app.ivynote.core.render.RenderVariant
 
 /**
  * A note: the title in the bar (tap it to rename), the body in the web
@@ -113,9 +122,16 @@ fun NoteScreen(ui: LibraryUiState, noteId: String, wide: Boolean, onBack: () -> 
     var backlinks by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
+    var readingMode by remember(noteId) { mutableStateOf(false) }
+    var scrollToHeadingSlug by remember(noteId) { mutableStateOf<String?>(null) }
     val adding by lib.adding.collectAsState()
     val protection by host.protection.collectAsState()
+    val isProtected = protection.protected || NoteLock.isEncrypted(note.body)
     val linkCount = remember(revision, noteId) { Links.backlinks(noteId, engine.notes.values).size }
+
+    LaunchedEffect(isProtected) {
+        if (isProtected) readingMode = false
+    }
 
     // Picked files land in the note they were picked for, even if another is open by the time they are ready.
     var pickTarget by remember { mutableStateOf(noteId) }
@@ -177,20 +193,43 @@ fun NoteScreen(ui: LibraryUiState, noteId: String, wide: Boolean, onBack: () -> 
                     }
                 }
             }
-            if (focused && !wide) {
+            if (focused && !wide && !readingMode) {
                 TextButton(onClick = { host.hideKeyboard() }) { Text(s.done, color = c.ivy, fontWeight = FontWeight.SemiBold) }
             }
-            if (protection.protected) {
+            if (isProtected) {
                 Icon(Icons.Outlined.Lock, contentDescription = s.protectedNote, tint = c.faint, modifier = Modifier.padding(horizontal = 6.dp).size(18.dp))
+            } else {
+                IconButton(onClick = {
+                    if (!readingMode) host.hideKeyboard()
+                    readingMode = !readingMode
+                }) {
+                    Icon(
+                        if (readingMode) Icons.Outlined.Edit else Icons.AutoMirrored.Outlined.MenuBook,
+                        contentDescription = if (readingMode) s.exitReadingMode else s.enterReadingMode,
+                        tint = if (readingMode) c.ivy else c.ink2,
+                    )
+                }
             }
             // A protected note is never shared: the server cannot read it.
-            if (!note.isTrashed && !protection.protected) {
+            if (!note.isTrashed && !isProtected) {
                 IconButton(onClick = { sharing = true }) { Icon(Icons.Outlined.IosShare, contentDescription = s.share, tint = c.ink2) }
             }
             IconButton(onClick = { outline = true }) { Icon(Icons.Outlined.Toc, contentDescription = s.outline, tint = c.ink2) }
             Box {
                 IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = s.more, tint = c.ink2) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    if (!isProtected) {
+                        DropdownMenuItem(
+                            text = { Text(if (readingMode) s.exitReadingMode else s.enterReadingMode) },
+                            leadingIcon = { Icon(if (readingMode) Icons.Outlined.Edit else Icons.AutoMirrored.Outlined.MenuBook, null) },
+                            onClick = {
+                                menu = false
+                                if (!readingMode) host.hideKeyboard()
+                                readingMode = !readingMode
+                            },
+                        )
+                        HorizontalDivider()
+                    }
                     if (!note.isTrashed) {
                         DropdownMenuItem(text = { Text(s.tagsEllipsis) }, leadingIcon = { Icon(Icons.Outlined.Sell, null) },
                             onClick = { menu = false; tagging = true })
@@ -201,11 +240,11 @@ fun NoteScreen(ui: LibraryUiState, noteId: String, wide: Boolean, onBack: () -> 
                         DropdownMenuItem(text = { Text(s.history) }, leadingIcon = { Icon(Icons.Outlined.History, null) },
                             onClick = { menu = false; history = true })
                     }
-                    if (!note.isTrashed && !protection.locked) {
+                    if (!note.isTrashed && !protection.locked && !readingMode) {
                         DropdownMenuItem(text = { Text(s.dateAndReminder) }, leadingIcon = { Icon(Icons.Outlined.Event, null) },
                             onClick = { menu = false; host.command("due") })
                     }
-                    if (!note.isTrashed && !protection.locked) {
+                    if (!note.isTrashed && !protection.locked && !readingMode) {
                         HorizontalDivider()
                         if (protection.protected) {
                             DropdownMenuItem(text = { Text(s.lockNoteNow) }, leadingIcon = { Icon(Icons.Outlined.Lock, null) },
@@ -259,18 +298,37 @@ fun NoteScreen(ui: LibraryUiState, noteId: String, wide: Boolean, onBack: () -> 
         }
 
         Box(Modifier.weight(1f).fillMaxWidth().imePadding()) {
-            EditorView(lib.editor, Modifier.fillMaxSize())
-            if (focused && !note.isTrashed) {
-                FormatBar(host, Modifier.align(Alignment.BottomCenter).padding(10.dp), attach = { which ->
-                    when (which) {
-                        "photo" -> pick(picker.photos)
-                        "camera" -> pick(picker.camera)
-                        else -> pick(picker.files)
-                    }
-                })
+            if (readingMode && !isProtected) {
+                NoteMarkdownReader(
+                    lib = lib,
+                    markdown = note.body,
+                    variant = RenderVariant.READING,
+                    interactiveTasks = !note.isTrashed,
+                    scrollToHeadingSlug = scrollToHeadingSlug,
+                    onScrollToHeadingConsumed = { scrollToHeadingSlug = null },
+                    onOpenNote = { id, title -> ui.openLink(id, title) },
+                    onToggleTask = { taskIndex ->
+                        val updated = Tasks.toggleByIndex(note.body, taskIndex)
+                        if (updated != note.body) {
+                            engine.updateNote(note.id, SyncEngine.NotePatch(body = updated))
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else {
+                EditorView(lib.editor, Modifier.fillMaxSize())
+                if (focused && !note.isTrashed) {
+                    FormatBar(host, Modifier.align(Alignment.BottomCenter).padding(10.dp), attach = { which ->
+                        when (which) {
+                            "photo" -> pick(picker.photos)
+                            "camera" -> pick(picker.camera)
+                            else -> pick(picker.files)
+                        }
+                    })
+                }
             }
         }
-        if (!focused) Spacer(Modifier.navigationBarsPadding())
+        if (!focused || readingMode) Spacer(Modifier.navigationBarsPadding())
     }
 
     if (renaming) {
@@ -284,9 +342,14 @@ fun NoteScreen(ui: LibraryUiState, noteId: String, wide: Boolean, onBack: () -> 
     if (history) HistoryScreen(lib, note, onDismiss = { history = false })
     if (sharing) ShareSheet(lib, note, onDismiss = { sharing = false })
     if (outline) {
-        OutlineSheet(note.body, host.topLine.collectAsState().value, onPick = { line ->
+        OutlineSheet(note.body, host.topLine.collectAsState().value, onPick = { heading ->
             outline = false
-            host.scrollToLine(line)
+            if (readingMode && !isProtected) {
+                val parsedHeading = MarkdownParser.parse("# ${heading.text}").children.firstOrNull() as? RenderBlock.Heading
+                scrollToHeadingSlug = parsedHeading?.slug ?: RenderAST.slug(heading.text)
+            } else {
+                host.scrollToLine(heading.line)
+            }
         }, onDismiss = { outline = false })
     }
 }
@@ -382,7 +445,7 @@ private fun FormatBar(host: app.ivynote.android.editor.EditorHost, modifier: Mod
 /** The note's headings: tap to scroll there; the section in view is marked. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun OutlineSheet(body: String, topLine: Int, onPick: (Int) -> Unit, onDismiss: () -> Unit) {
+private fun OutlineSheet(body: String, topLine: Int, onPick: (app.ivynote.core.Heading) -> Unit, onDismiss: () -> Unit) {
     val c = Ivy.colors
     val s = LocalStrings.current
     val headings = remember(body) { Outline.headings(body) }
@@ -410,7 +473,7 @@ private fun OutlineSheet(body: String, topLine: Int, onPick: (Int) -> Unit, onDi
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 12.dp).clip(RoundedCornerShape(10.dp))
                             .background(if (active) c.ivySoft else androidx.compose.ui.graphics.Color.Transparent)
-                            .clickable { onPick(h.line) }
+                            .clickable { onPick(h) }
                             .padding(start = (12 + depth * 16).dp, end = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

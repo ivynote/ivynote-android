@@ -65,7 +65,7 @@ class EditorHost(appContext: Context, private val session: LibrarySession) {
     private val context = MutableContextWrapper(app)
     private val main = Handler(Looper.getMainLooper())
     /** Attachments for the page and for the native screens (thumbnails, previews). */
-    val media = AttachmentLoader(session.account, IvyApp.instance.mediaDir(session.ref.id)) { id -> session.engine.localFile(id) }
+    val media: AttachmentLoader get() = session.attachments
     private val assets = WebViewAssetLoader.Builder()
         .setDomain(HOST)
         .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(app))

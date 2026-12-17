@@ -2,7 +2,9 @@ package app.ivynote.android.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -30,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -38,10 +42,11 @@ import app.ivynote.android.IvyApp
 import app.ivynote.android.LibrarySession
 import app.ivynote.core.SessionStore
 import app.ivynote.core.SyncState
+import app.ivynote.core.render.RenderTokens
 import kotlinx.coroutines.launch
 
 /** Account and sync of a synced library: who, where, how sync stands; sign out. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun AccountSheet(lib: LibrarySession, session: SessionStore, onDismiss: () -> Unit) {
     val c = Ivy.colors
@@ -54,6 +59,7 @@ fun AccountSheet(lib: LibrarySession, session: SessionStore, onDismiss: () -> Un
     var confirmSignOut by remember { mutableStateOf(false) }
     var signingOut by remember { mutableStateOf(false) }
     var choosingLanguage by remember { mutableStateOf(false) }
+    var showCoreCommit by remember { mutableStateOf(false) }
     val s = LocalStrings.current
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.canvas) {
@@ -79,6 +85,35 @@ fun AccountSheet(lib: LibrarySession, session: SessionStore, onDismiss: () -> Un
                 }
                 Field(s.notes, remember(revision) { engine.liveNotes.size.toString() })
                 Field(s.thisDevice, engine.device)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .combinedClickable(
+                            onClick = { showCoreCommit = !showCoreCommit },
+                            onLongClick = {
+                                showCoreCommit = true
+                                copyText(context, RenderTokens.coreCommit)
+                            },
+                        )
+                        .padding(vertical = 8.dp),
+                ) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(s.coreVersion, color = c.ink2, fontSize = 15.sp, modifier = Modifier.width(88.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(RenderTokens.coreDescribe, color = c.ink, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (showCoreCommit) {
+                        SelectionContainer {
+                            Text(
+                                RenderTokens.coreCommit,
+                                color = c.muted,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.5.sp,
+                                modifier = Modifier.padding(start = 92.dp, top = 4.dp),
+                            )
+                        }
+                    }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { lib.engine.let { e -> app.appScope.launch { e.sync() } } }, enabled = state.status != SyncState.Status.SYNCING) {
                         Text(s.syncNow)

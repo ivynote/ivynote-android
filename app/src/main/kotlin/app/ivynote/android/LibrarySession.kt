@@ -60,6 +60,9 @@ class LibrarySession private constructor(
     /** The library's files: the server's media library, or this device's for a local library. */
     val media = MediaLibrary(engine, api)
 
+    /** Shared authenticated attachment fetcher & disk cache (used by both the editor WebView and the native reader). */
+    val attachments = AttachmentLoader(account, IvyApp.instance.mediaDir(ref.id)) { id -> engine.localFile(id) }
+
     /** Files being added right now (the note bar's spinner, guide 11.3). */
     private val _adding = MutableStateFlow(0)
     val adding: StateFlow<Int> = _adding.asStateFlow()
