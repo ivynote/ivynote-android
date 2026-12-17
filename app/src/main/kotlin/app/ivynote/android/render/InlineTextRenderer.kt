@@ -69,6 +69,7 @@ internal data class InlineStyleContext(
 internal data class InlineBoxSpan(
     val start: Int,
     val end: Int,
+    val fontSizeSp: Double,
     val background: Color,
     val radiusDp: Float,
     val expandXDp: Float,
@@ -301,6 +302,7 @@ private fun buildInlineText(
                                 InlineBoxSpan(
                                     start = start,
                                     end = end,
+                                    fontSizeSp = style.fontSizeSp,
                                     background = prose.mark.background.resolveColor(palette),
                                     radiusDp = prose.mark.radius.toFloat(),
                                     expandXDp = prose.mark.padX.toFloat(),
@@ -372,6 +374,7 @@ private fun buildInlineText(
                                     InlineBoxSpan(
                                         start = start,
                                         end = end,
+                                        fontSizeSp = codeSize,
                                         background = codeBg,
                                         radiusDp = ic.radius.toFloat(),
                                         expandXDp = ic.padX.toFloat(),
@@ -568,6 +571,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawInlineBox(
     val expandX = box.expandXDp.dp.toPx()
     val padY = box.padYDp.dp.toPx()
     val radius = box.radiusDp.dp.toPx()
+    val fontSizePx = box.fontSizeSp.sp.toPx()
 
     val firstLine = layout.getLineForOffset(box.start)
     val lastLine = layout.getLineForOffset(endExclusive - 1)
@@ -577,10 +581,12 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawInlineBox(
         if (lineEnd <= lineStart) continue
         val startRect = layout.getBoundingBox(lineStart)
         val endRect = layout.getBoundingBox(lineEnd - 1)
-        val left = minOf(startRect.left, endRect.left) - expandX
+        val left = (minOf(startRect.left, endRect.left) - expandX).coerceAtLeast(0f)
         val right = maxOf(startRect.right, endRect.right) + expandX
-        val top = minOf(startRect.top, endRect.top) - padY
-        val bottom = maxOf(startRect.bottom, endRect.bottom) + padY
+        // Hug glyph ascent/descent around baseline rather than the full 1.85x line-height box.
+        val baseline = layout.getLineBaseline(line)
+        val top = (baseline - fontSizePx * 0.92f - padY).coerceAtLeast(layout.getLineTop(line))
+        val bottom = (baseline + fontSizePx * 0.26f + padY).coerceAtMost(layout.getLineBottom(line))
         val w = (right - left).coerceAtLeast(0f)
         val h = (bottom - top).coerceAtLeast(0f)
         val r = minOf(radius, h / 2f, w / 2f)
