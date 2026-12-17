@@ -72,7 +72,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.ivynote.android.IvyApp
 import app.ivynote.android.LibrarySession
+import app.ivynote.android.render.NoteMarkdownReader
 import app.ivynote.core.ApiError
+import app.ivynote.core.Attachment
 import app.ivynote.core.L10n
 import app.ivynote.core.Links
 import app.ivynote.core.Note
@@ -80,6 +82,8 @@ import app.ivynote.core.Revision
 import app.ivynote.core.Share
 import app.ivynote.core.SyncEngine
 import app.ivynote.core.displayTitle
+import app.ivynote.core.render.MarkdownHTMLRenderer
+import app.ivynote.core.render.RenderVariant
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -146,6 +150,7 @@ fun HistoryScreen(lib: LibrarySession, note: Note, onDismiss: () -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     var picked by remember { mutableStateOf<Revision?>(null) }
     var preview by remember { mutableStateOf<Revision?>(null) }
+    var showSource by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
 
     LaunchedEffect(note.id) {
@@ -177,6 +182,11 @@ fun HistoryScreen(lib: LibrarySession, note: Note, onDismiss: () -> Unit) {
                     Text(displayTitle(note), fontSize = 12.sp, color = c.faint, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 val p = picked
+                if (p != null && preview != null) {
+                    TextButton(onClick = { showSource = !showSource }) {
+                        Text(if (showSource) s.rendered else s.source, color = c.ink2)
+                    }
+                }
                 if (p != null && p.rev != list?.firstOrNull()?.rev) {
                     TextButton(enabled = preview != null, onClick = { confirm = true }) { Text(s.restoreVersion, color = c.ivy, fontWeight = FontWeight.SemiBold) }
                 }
@@ -192,13 +202,27 @@ fun HistoryScreen(lib: LibrarySession, note: Note, onDismiss: () -> Unit) {
                     if (r == null) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.muted) }
                     } else {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp).navigationBarsPadding()) {
-                            Text(revisionLabel(r, l.first().rev == r.rev), fontSize = 12.5.sp, color = c.faint)
-                            Spacer(Modifier.height(8.dp))
-                            Text(r.title.ifBlank { s.untitled }, style = SerifTitle, fontSize = 22.sp, color = if (r.title.isBlank()) c.muted else c.ink)
-                            Spacer(Modifier.height(12.dp))
-                            SelectionContainer {
-                                Text(r.body.orEmpty(), fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, color = c.ink2, lineHeight = 20.sp)
+                        Column(Modifier.fillMaxSize().navigationBarsPadding()) {
+                            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) {
+                                Text(revisionLabel(r, l.first().rev == r.rev), fontSize = 12.5.sp, color = c.faint)
+                                Spacer(Modifier.height(6.dp))
+                                Text(r.title.ifBlank { s.untitled }, style = SerifTitle, fontSize = 22.sp, color = if (r.title.isBlank()) c.muted else c.ink)
+                            }
+                            HorizontalDivider(color = c.line)
+                            if (showSource) {
+                                Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
+                                    SelectionContainer {
+                                        Text(r.body.orEmpty(), fontFamily = FontFamily.Monospace, fontSize = 13.5.sp, color = c.ink2, lineHeight = 20.sp)
+                                    }
+                                }
+                            } else {
+                                NoteMarkdownReader(
+                                    lib = lib,
+                                    markdown = r.body.orEmpty(),
+                                    variant = RenderVariant.STANDARD,
+                                    interactiveTasks = false,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                )
                             }
                         }
                     }
@@ -465,6 +489,21 @@ fun ShareSheet(lib: LibrarySession, note: Note, onDismiss: () -> Unit) {
                 )
             }
             if (exporting) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = c.muted) }
+            SheetAction(Icons.Outlined.ContentCopy, s.copyRich, enabled = !exporting) {
+                export { md ->
+                    val html = MarkdownHTMLRenderer.render(
+                        markdown = md,
+                        options = MarkdownHTMLRenderer.Options(
+                            strings = s,
+                            resourceKind = { id ->
+                                lib.engine.attachments[id]?.kind
+                                    ?: lib.engine.uploads[id]?.let { Attachment.kindOf(it.mime) }
+                            },
+                        ),
+                    )
+                    copyHtml(context, md, html)
+                }
+            }
             SheetAction(Icons.Outlined.ContentCopy, s.copyMarkdown, enabled = !exporting) { export { md -> copyText(context, md) } }
             SheetAction(Icons.Outlined.Share, s.sendToApp, enabled = !exporting) {
                 export { md ->

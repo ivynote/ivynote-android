@@ -3,7 +3,9 @@ package app.ivynote.android.ui
 import android.content.Intent
 import android.net.Uri
 import android.text.format.Formatter
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,6 +41,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +50,7 @@ import app.ivynote.android.IvyApp
 import app.ivynote.android.update.Updater
 import app.ivynote.android.update.Updater.Phase
 import app.ivynote.core.AppUpdates
+import app.ivynote.core.render.RenderTokens
 
 /** The update dialog, shown over everything while the updater asks for it. */
 @Composable
@@ -159,7 +164,7 @@ private fun UpdateDialog(updater: Updater, s: Updater.State) {
 }
 
 /** 关于常青笔记: the version, checking for updates, anonymous statistics. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun AboutSheet(onDismiss: () -> Unit) {
     val c = Ivy.colors
@@ -168,6 +173,7 @@ fun AboutSheet(onDismiss: () -> Unit) {
     val updater = IvyApp.instance.updater
     val s by updater.state.collectAsState()
     var stats by remember { mutableStateOf(updater.prefs.statsEnabled) }
+    var showCoreCommit by remember { mutableStateOf(false) }
     val info = s.info
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.canvas) {
@@ -184,6 +190,36 @@ fun AboutSheet(onDismiss: () -> Unit) {
                     Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(str.version, color = c.ink2, fontSize = 15.sp, modifier = Modifier.weight(1f))
                         Text(updater.current, color = c.ink, fontSize = 15.sp)
+                    }
+                    HorizontalDivider(color = c.line)
+                    // Which ivynote the shared rendering core (spec/render) comes from.
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .combinedClickable(
+                                onClick = { showCoreCommit = !showCoreCommit },
+                                onLongClick = {
+                                    showCoreCommit = true
+                                    copyText(context, RenderTokens.coreCommit)
+                                },
+                            )
+                            .padding(vertical = 10.dp),
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(str.coreVersion, color = c.ink2, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                            Text(RenderTokens.coreDescribe, color = c.ink, fontSize = 15.sp)
+                        }
+                        if (showCoreCommit) {
+                            SelectionContainer {
+                                Text(
+                                    RenderTokens.coreCommit,
+                                    color = c.muted,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontSize = 11.5.sp,
+                                    modifier = Modifier.padding(top = 4.dp),
+                                )
+                            }
+                        }
                     }
                     HorizontalDivider(color = c.line)
                     Row(

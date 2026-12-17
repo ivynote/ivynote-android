@@ -45,6 +45,12 @@ object Tasks {
         return if (h in 0..23 && mi in 0..59) LocalTime.of(h, mi) else null
     }
 
+    /** Parses a `YYYY-MM-DD` date string (and optional `HH:MM` time) into a [Due]. */
+    fun parseDue(date: String, time: String? = null): Due? {
+        val d = date(date) ?: return null
+        return Due(d, time(time?.ifEmpty { null }))
+    }
+
     fun parseRepeat(text: String): Repeat? {
         val t = text.trim().lowercase()
         if (t == "every weekday") return Repeat(1, "weekday", text.trim())
@@ -183,5 +189,15 @@ object Tasks {
             lines.add(lineNo, "$open $close" + clean.replace(DUE, marker))
         }
         return lines.joinToString("\n")
+    }
+
+    /**
+     * Toggles the n-th task checkbox in source order (0-based), matching the
+     * render AST `item.task.index` numbering. Preserves due/repeat completion logic.
+     */
+    fun toggleByIndex(body: String, index: Int, today: LocalDate = LocalDate.now()): String {
+        val tasks = parse(body)
+        val target = tasks.getOrNull(index) ?: return body
+        return toggle(body, target.line, today)
     }
 }
