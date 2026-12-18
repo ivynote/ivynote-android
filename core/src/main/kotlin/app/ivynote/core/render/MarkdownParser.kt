@@ -32,6 +32,7 @@ import org.commonmark.node.SoftLineBreak
 import org.commonmark.node.StrongEmphasis
 import org.commonmark.node.Text
 import org.commonmark.node.ThematicBreak
+import org.commonmark.parser.IncludeSourceSpans
 import org.commonmark.parser.Parser
 import java.util.Locale
 
@@ -49,6 +50,18 @@ object MarkdownParser {
                 TaskListItemsExtension.create(),
             ),
         )
+        .build()
+
+    // The same parser with block source positions, for [taskLines].
+    private val spanParser: Parser = Parser.builder()
+        .extensions(
+            listOf(
+                TablesExtension.create(),
+                StrikethroughExtension.create(),
+                TaskListItemsExtension.create(),
+            ),
+        )
+        .includeSourceSpans(IncludeSourceSpans.BLOCKS)
         .build()
 
     private val WIKI_RE = Regex("""\[\[([^\[\]\n]+?)\]\]""")
@@ -86,6 +99,33 @@ object MarkdownParser {
             properties = properties,
             children = blocks,
         )
+    }
+
+    /**
+     * The 0-based source line of each task, in `index` order (spec §2.4.7).
+     * Lines count from the top of the whole note, front matter included, so a
+     * toggle by index edits the line the AST numbered and not the n-th line
+     * that merely looks like a task (in an HTML block, a nested fence or a
+     * paragraph).
+     */
+    fun taskLines(src: String): List<Int> {
+        if (NoteLock.isEncrypted(src)) return emptyList()
+        val text = src.replace("\r\n", "\n").replace("\r", "\n")
+        val fm = Frontmatter.parse(text)
+        val offset = if (fm != null) text.substring(0, fm.bodyStart).count { it == '\n' } else 0
+        val body = if (fm != null) text.substring(fm.bodyStart) else text
+        val out = ArrayList<Int>()
+        // Pre-order, as convertListItems numbers a task before its subtasks.
+        fun walk(node: Node) {
+            for (child in childrenOf(node)) {
+                if (child is ListItem && findTaskMarker(child) != null) {
+                    out.add(offset + (child.sourceSpans.firstOrNull()?.lineIndex ?: continue))
+                }
+                walk(child)
+            }
+        }
+        walk(spanParser.parse(body))
+        return out
     }
 
     private fun childrenOf(parent: Node): List<Node> {

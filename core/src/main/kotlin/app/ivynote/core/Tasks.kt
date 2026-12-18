@@ -1,5 +1,6 @@
 package app.ivynote.core
 
+import app.ivynote.core.render.MarkdownParser
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -29,7 +30,8 @@ object Tasks {
     data class Repeat(val every: Int, val unit: String, val text: String)
     data class Task(val line: Int, val text: String, val done: Boolean, val due: Due?, val repeat: Repeat?, val raw: String)
 
-    private val TASK = Regex("^(\\s*(?:[-*+]|\\d+[.)])\\s+\\[)([ xX])(\\]\\s?)(.*)$")
+    // A task line, also inside block quotes (`> - [ ] x`).
+    private val TASK = Regex("^(\\s*(?:>\\s*)*(?:[-*+]|\\d+[.)])\\s+\\[)([ xX])(\\]\\s?)(.*)$")
     private val DUE = Regex("📅\\uFE0F?\\s*(\\d{4}-\\d{2}-\\d{2})(?:[ T](\\d{1,2}:\\d{2}))?")
     private val DONE = Regex("✅\\uFE0F?\\s*(\\d{4}-\\d{2}-\\d{2})")
     private val REPEAT = Regex("🔁\\uFE0F?\\s*([^📅✅⏳🛫➕⏫🔼🔽🔺⏬\\n]*)")
@@ -192,12 +194,12 @@ object Tasks {
     }
 
     /**
-     * Toggles the n-th task checkbox in source order (0-based), matching the
-     * render AST `item.task.index` numbering. Preserves due/repeat completion logic.
+     * Toggles the task numbered [index] in the render AST (spec §2.4.7), as a
+     * click on a rendered checkbox does. Finds the task by its source line, not
+     * by counting task-looking lines. Keeps the done date and repeat logic.
      */
     fun toggleByIndex(body: String, index: Int, today: LocalDate = LocalDate.now()): String {
-        val tasks = parse(body)
-        val target = tasks.getOrNull(index) ?: return body
-        return toggle(body, target.line, today)
+        val line = MarkdownParser.taskLines(body).getOrNull(index) ?: return body
+        return toggle(body, line, today)
     }
 }

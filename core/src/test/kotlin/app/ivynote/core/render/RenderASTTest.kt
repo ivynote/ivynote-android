@@ -59,6 +59,63 @@ class RenderASTTest {
         }
     }
 
+    /** Each task's checked state, in `index` order. */
+    private fun checks(doc: RenderDoc): List<Boolean> {
+        val out = sortedMapOf<Int, Boolean>()
+        fun walk(blocks: List<RenderBlock>) {
+            for (b in blocks) when (b) {
+                is RenderBlock.ListBlock -> b.children.forEach { item ->
+                    item.task?.let { out[it.index] = it.checked }
+                    walk(item.children)
+                }
+                is RenderBlock.Blockquote -> walk(b.children)
+                else -> {}
+            }
+        }
+        walk(doc.children)
+        return out.values.toList()
+    }
+
+    // Spec §3: toggling task i and parsing again flips task i and no other.
+    @Test
+    fun toggleByIndexFlipsOnlyThatTaskInEveryFixture() {
+        val fixtures = File(specDir(), "fixtures").listFiles { f -> f.name.endsWith(".md") }.orEmpty().sortedBy { it.name }
+        assertTrue(fixtures.any { it.name == "09-task-index.md" })
+        val today = LocalDate.of(2026, 12, 16)
+        for (f in fixtures) {
+            val src = f.readText(Charsets.UTF_8)
+            val before = checks(MarkdownParser.parse(src))
+            assertEquals(before.size, MarkdownParser.taskLines(src).size, "${f.name}: task lines")
+            before.forEachIndexed { i, done ->
+                val toggled = Tasks.toggleByIndex(src, i, today)
+                // Checking a repeating task adds its next occurrence, open, above it.
+                val repeated = toggled.count { it == '\n' } > src.count { it == '\n' }
+                val want = before.take(i) + (if (repeated) listOf(false, true) else listOf(!done)) + before.drop(i + 1)
+                assertEquals(want, checks(MarkdownParser.parse(toggled)), "${f.name}: toggling task $i")
+            }
+        }
+    }
+
+    @Test
+    fun taskLinesFollowTheAST() {
+        val src = File(specDir(), "fixtures/09-task-index.md").readText(Charsets.UTF_8)
+        val lines = src.split('\n')
+        assertEquals(
+            listOf(
+                "- [ ] first",
+                "  - [x] child of first",
+                "> - [ ] in a quote",
+                "> - [x] also in the quote",
+                "1. [ ] ordered",
+                "   > - [ ] in a quote inside an item",
+                "- [ ] last",
+            ),
+            MarkdownParser.taskLines(src).map { lines[it] },
+        )
+        assertEquals(listOf(3, 4), MarkdownParser.taskLines("---\nt: 1\n---\n- [ ] a\r\n- [x] b"))
+        assertEquals("- [ ] a", Tasks.toggleByIndex("- [ ] a", 1))
+    }
+
     @Test
     fun coreVersionMatchesSpecStamp() {
         val stamp = File(specDir(), "VERSION").readLines(Charsets.UTF_8)
